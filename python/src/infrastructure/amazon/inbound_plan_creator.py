@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from domain.shipment.inbound_defect import InboundDefectError, extract_defect_skus
 from shared.config import DEFAULT_MARKETPLACE_ID, SHIP_FROM_ADDRESS
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,9 @@ class InboundPlanCreator:
                 logger.info("オペレーション完了: %s", operation_id)
                 return data
             if status == "FAILED":
+                defect_skus = extract_defect_skus(data.get("operationProblems", []))
+                if defect_skus:
+                    raise InboundDefectError(defect_skus)
                 raise RuntimeError(f"オペレーション失敗: {data}")
             time.sleep(POLL_INTERVAL_SEC)
             elapsed += POLL_INTERVAL_SEC
