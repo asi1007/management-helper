@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from domain.shipment.inbound_defect import InboundDefectError, extract_defect_skus
+from domain.shipment.unfulfillable_items import UnfulfillableItemsError, extract_unfulfillable_skus
 from shared.config import DEFAULT_MARKETPLACE_ID, SHIP_FROM_ADDRESS
 
 logger = logging.getLogger(__name__)
@@ -114,9 +115,13 @@ class InboundPlanCreator:
                 logger.info("オペレーション完了: %s", operation_id)
                 return data
             if status == "FAILED":
-                defect_skus = extract_defect_skus(data.get("operationProblems", []))
+                problems = data.get("operationProblems", [])
+                defect_skus = extract_defect_skus(problems)
                 if defect_skus:
                     raise InboundDefectError(defect_skus)
+                unfulfillable_skus = extract_unfulfillable_skus(problems)
+                if unfulfillable_skus:
+                    raise UnfulfillableItemsError(unfulfillable_skus)
                 raise RuntimeError(f"オペレーション失敗: {data}")
             time.sleep(POLL_INTERVAL_SEC)
             elapsed += POLL_INTERVAL_SEC
@@ -209,6 +214,10 @@ class InboundPlanCreator:
         if not ids:
             raise RuntimeError("packingGroupが見つかりません")
         return ids[0]
+
+    def generate_packing_options(self, inbound_plan_id: str) -> dict[str, Any]:
+        url = f"{API_BASE_2024}/inboundPlans/{inbound_plan_id}/packingOptions"
+        return self._post_and_wait(url, {})
 
     def list_packing_options(self, inbound_plan_id: str) -> list[dict[str, Any]]:
         url = f"{API_BASE_2024}/inboundPlans/{inbound_plan_id}/packingOptions"

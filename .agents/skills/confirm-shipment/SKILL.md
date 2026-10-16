@@ -92,7 +92,7 @@ Amazon の提示する配送ウィンドウ候補のうち、開始日が `出�
 ## 処理の流れ（すべて SP-API 2024-03-20）
 
 1. 仕入管理シートの「納品プラン」列から inboundPlanId を取得
-2. `confirmPackingOption` → `setPackingInformation`（箱サイズ・重量・内容物）
+2. `generatePackingOptions` で**毎回作り直し**、`OFFERED` の候補を `confirmPackingOption` → `setPackingInformation`（箱サイズ・重量・内容物）
 3. `generatePlacementOptions` → 手数料が最小の候補を `confirmPlacementOption`
 4. `generateDeliveryWindowOptions` → **出荷日+1ヶ月に最も近い候補**を `confirmDeliveryWindowOptions`
 5. `generateTransportationOptions` → **「その他」(USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL)** を `confirmTransportationOptions`
@@ -144,6 +144,19 @@ URL に `#` を使わない（折り返しで切れると別ページが開く�
 `selectedDeliveryWindow` / `selectedTransportationOptionId` を見てどこまで進んだかを確認し、
 **残りの工程だけを実行する**こと。
 
+### `FBA_INB_0364`（Please regenerate the packing options）
+
+古い梱包オプションのままだと `setPackingInformation` が `FBA_INB_0364` で落ちる。
+CLI は**毎回梱包オプションを作り直してから** `OFFERED` のものを確定するので、この形では落ちない
+（前回失敗して `ACCEPTED` のまま残った候補も使わない）。
+
+作り直しても `confirmPackingOption` が `Units in the request are not fulfillable` を返したら、
+CLI は `UnfulfillableItemsError` で **SKU を示して停止する**。
+
+- その SKU は出品が BUYABLE で、`eligibility/itemPreview` も「納品可」と返す。**API からは理由が分からない**
+- **ユーザーに Seller Central で納品できる状態にしてもらい、同じコマンドを再実行する**（2026-10-14 は電池入りのルーペ `LK-EMGO-63DL`）
+- 他の SKU と同じ箱に入っているので、**その SKU だけプランから外すのは不可**（Amazon にプラン外の商品が届く）
+
 ## 注意事項
 
 - **配送業者は必ず「その他」**。ヤマト・日本郵便（AMAZON_PARTNERED_CARRIER）を選ぶと数万円の請求が発生する。
@@ -153,6 +166,11 @@ URL に `#` を使わない（折り返しで切れると別ページが開く�
 - **輸送箱ラベルの PDF 取得は SP-API では 403**（権限外）。Seller Central UI から
   `print_labels_step?wf={planId}` を開き、ドロップダウンを **「A4版6面（99 x 105 mm）」** に
   切り替えてから「印刷」する。既定の Plain_Paper のままだと検品担当から再送依頼が来る
+  - `print_labels_step` を開いても**追跡情報の画面（`enter_tracking_details_step`）へ飛ばされる**。
+    「ステップ3 – 印刷された輸送箱ラベル」の右の「表示」を押すとドロップダウンと「印刷」が出る
+  - 操作は `claude-in-chrome` で行う。**JavaScript で印刷ボタンを押しても PDF は落ちない**（2026-10-15 に確認）。
+    クリックとスクリーンショットが拒否されるときは、拡張のサイト権限で `sellercentral.amazon.co.jp` を許可してもらう
+  - PDF は `~/Downloads/{納品番号}-{数字}.pdf` に保存される。ページ数が `ceil(箱数/6)` になっていることを確かめる
 - 完了後は Chatwork へ納品番号・出荷日・輸送箱・ラベル PDF を送付する
 
 ## Chatwork 送付フォーマット

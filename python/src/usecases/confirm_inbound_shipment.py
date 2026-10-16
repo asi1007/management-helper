@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 OWN_CARRIER_SOLUTION = "USE_YOUR_OWN_CARRIER"
 SMALL_PARCEL_MODE = "GROUND_SMALL_PARCEL"
 OTHER_CARRIER_NAME = "Other"
+PACKING_OPTION_OFFERED = "OFFERED"
 SHIPMENT_ID_PATTERN = re.compile(r"FBA[A-Z0-9]{9}")
 SHIPMENT_SUMMARY_URL = "https://sellercentral.amazon.co.jp/fba/inbound-shipment/summary/"
 
@@ -106,16 +107,24 @@ def _resolve_inbound_plan_id(sheet: PurchaseSheet) -> str:
 
 
 def _apply_packing(creator: InboundPlanCreator, inbound_plan_id: str, cartons: list[dict[str, Any]]) -> None:
-    options = creator.list_packing_options(inbound_plan_id)
-    if not options:
-        raise RuntimeError("packingOptionが見つかりません")
-    creator.confirm_packing_option(inbound_plan_id, str(options[0]["packingOptionId"]))
+    # 試作から日が経った梱包オプションは setPackingInformation が FBA_INB_0364 で落ちる。
+    # 前回失敗した分は ACCEPTED のまま残り、再度 confirm すると 400 になるので毎回作り直す。
+    creator.generate_packing_options(inbound_plan_id)
+    packing_option_id = _select_offered_packing_option_id(creator.list_packing_options(inbound_plan_id))
+    creator.confirm_packing_option(inbound_plan_id, packing_option_id)
 
     packing_group_id = creator.get_packing_group_id(inbound_plan_id)
     items = creator.get_packing_group_items(inbound_plan_id, packing_group_id)
     box_count = sum(int(carton["count"]) for carton in cartons)
     creator.set_packing_information(inbound_plan_id, build_packing_body(packing_group_id, cartons))
     click.echo(f"梱包情報を登録: {box_count}箱 / {len(items)}SKU（Amazonが手動で輸送箱の中身を処理する）")
+
+
+def _select_offered_packing_option_id(options: list[dict[str, Any]]) -> str:
+    for option in options:
+        if option.get("status") == PACKING_OPTION_OFFERED:
+            return str(option["packingOptionId"])
+    raise RuntimeError(f"確定できるpackingOptionが見つかりません: {[o.get('status') for o in options]}")
 
 
 def _apply_placement(creator: InboundPlanCreator, inbound_plan_id: str) -> tuple[str, str]:
