@@ -156,6 +156,8 @@ def test_batch_print_labels_invokes_fc_split_check(mocker):
     """batch_print_labels の処理順序で _check_fc_split_for_all_groups が呼ばれる"""
     from src.usecases import batch_print_labels as mod
 
+    mocker.patch.object(mod, "refresh_arrivals")
+    mocker.patch.object(mod, "validate_received_rows")
     # SP-API auth と sheet を mock
     mocker.patch.object(mod, "get_auth_token", return_value="token")
 

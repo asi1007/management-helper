@@ -1,6 +1,6 @@
 ---
+name: new-product-shipment
 description: /new-product-shipment コマンド - 初回仕入れ（仕入回数1）の新商品だけを納品指示に出す
-alwaysApply: false
 ---
 
 # /new-product-shipment コマンド

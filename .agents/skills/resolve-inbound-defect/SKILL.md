@@ -1,6 +1,6 @@
 ---
+name: resolve-inbound-defect
 description: /resolve-inbound-defect コマンド - 納品プランを止めている納品不備（FBA_INB_0054）を Seller Central で承諾して解消する
-alwaysApply: false
 ---
 
 # /resolve-inbound-defect コマンド

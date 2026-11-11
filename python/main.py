@@ -198,13 +198,30 @@ def arrival_date(row_numbers: tuple[int, ...]) -> None:
 
 
 @cli.command()
+@click.argument("identifiers", nargs=-1, required=True)
+@click.option("--purchased-on", default=None, help="購入日で絞り込む（シート表示どおり、例: 09-28）")
+@click.option("--send", is_flag=True, help="文案をChatworkへ送信し投稿を確認する")
+def inquire_arrival(identifiers: tuple[str, ...], purchased_on: str | None, send: bool) -> None:
+    from usecases.inquire_arrival import inquire_arrival as run
+    config, repo = _get_config_and_repo()
+    run(config, repo, list(identifiers), purchased_on=purchased_on, send=send)
+
+
+@cli.command()
 @click.option("--categories", type=str, default=None, help="納品分類をカンマ区切りで指定（例: ノーマル,ファッション）")
 @click.option("--air", is_flag=True, help="空輸。プラン別名の末尾に「空輸」を付ける")
 @click.option("--rows", type=str, default=None, help="仕入管理シートの行番号をカンマ区切りで指定（空輸と海上を分けて出すとき）")
-def batch_labels(categories: str | None, air: bool, rows: str | None) -> None:
+@click.option("--arrival-confirmation", multiple=True, help="徐さんの到着確認がある注文番号=Chatwork投稿ID（複数指定可）")
+def batch_labels(categories: str | None, air: bool, rows: str | None, arrival_confirmation: tuple[str, ...]) -> None:
     from usecases.batch_print_labels import batch_print_labels
     category_list = [c.strip() for c in categories.split(",") if c.strip()] if categories else None
     row_numbers = [int(r.strip()) for r in rows.split(",") if r.strip()] if rows else None
+    confirmations: dict[str, str] = {}
+    for value in arrival_confirmation:
+        order, separator, message_id = value.partition("=")
+        if not separator or not order.strip() or not message_id.isdigit():
+            raise click.BadParameter("注文番号=Chatwork投稿ID で指定してください", param_hint="--arrival-confirmation")
+        confirmations[order.strip()] = message_id
     config, repo = _get_config_and_repo()
     batch_print_labels(
         config,
@@ -212,6 +229,7 @@ def batch_labels(categories: str | None, air: bool, rows: str | None) -> None:
         category_filter=category_list,
         plan_name_suffix="空輸" if air else "",
         row_numbers=row_numbers,
+        confirmed_arrivals=confirmations,
     )
 
 

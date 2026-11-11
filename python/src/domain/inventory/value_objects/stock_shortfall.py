@@ -14,6 +14,7 @@ class StockShortfall:
     asin: str
     fba_quantity: int
     capacity_quantity: int
+    product_name: str = ""
 
     @property
     def quantity(self) -> int:

@@ -20,6 +20,8 @@ from infrastructure.spreadsheet.instruction_sheet import InstructionSheet
 from infrastructure.spreadsheet.purchase_sheet import PurchaseSheet
 from usecases.sku_completion import fill_missing_sku_fnsku
 from usecases.create_inspection_sheet import create_inspection_sheet_if_needed
+from infrastructure.arrival_refresh import refresh_arrivals
+from usecases.arrival_confirmation import validate_received_rows, confirm_chatwork_arrivals
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +56,11 @@ def batch_print_labels(
     category_filter: list[str] | None = None,
     plan_name_suffix: str = "",
     row_numbers: list[int] | None = None,
+    confirmed_arrivals: dict[str, str] | None = None,
 ) -> None:
+    snapshot = refresh_arrivals()
+    if confirmed_arrivals:
+        snapshot = confirm_chatwork_arrivals(snapshot, config, confirmed_arrivals)
     access_token = get_auth_token()
 
     sheet = PurchaseSheet(repo, config.sheet_id, config.purchase_sheet_name)
@@ -81,6 +87,7 @@ def batch_print_labels(
         return
 
     non_home_rows = [r for rows in non_home_groups.values() for r in rows]
+    validate_received_rows(non_home_rows, snapshot)
     sheet.data = non_home_rows
 
     fill_missing_sku_fnsku(repo, sheet)

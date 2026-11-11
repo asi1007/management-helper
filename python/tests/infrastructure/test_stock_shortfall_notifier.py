@@ -93,3 +93,18 @@ def test_raises_when_todoist_rejects_the_task() -> None:
 
     with pytest.raises(RuntimeError):
         StockShortfallNotifier(api_token="t", session=session).notify(SHORTFALLS, "2026-09-11")
+
+
+def test_product_names_are_visible_in_title_and_linked_description() -> None:
+    session = FakeSession()
+    shortfalls = [StockShortfall("B001", 300, 150, product_name="ジュエリー袋5×7")]
+    StockShortfallNotifier(api_token="t", session=session).notify(shortfalls, "2026-11-07")
+    payload = session.calls[0]["json"]
+    assert "ジュエリー袋5×7" in payload["content"]
+    assert "[ジュエリー袋5×7](https://www.amazon.co.jp/dp/B001)" in payload["description"]
+
+
+def test_missing_product_name_is_explicit() -> None:
+    session = FakeSession()
+    StockShortfallNotifier(api_token="t", session=session).notify(SHORTFALLS, "2026-11-07")
+    assert "商品名未取得" in session.calls[0]["json"]["content"]

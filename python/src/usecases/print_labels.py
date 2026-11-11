@@ -16,6 +16,8 @@ from infrastructure.spreadsheet.instruction_sheet import InstructionSheet
 from infrastructure.spreadsheet.purchase_sheet import PurchaseSheet
 from usecases.sku_completion import fill_missing_sku_fnsku
 from usecases.create_inspection_sheet import create_inspection_sheet_if_needed
+from infrastructure.arrival_refresh import refresh_arrivals
+from usecases.arrival_confirmation import validate_received_rows
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +25,11 @@ logger = logging.getLogger(__name__)
 def generate_labels_and_instructions(
     config: AppConfig, repo: BaseSheetsRepository, drive_service: Any, row_numbers: list[int]
 ) -> None:
+    snapshot = refresh_arrivals()
     access_token = get_auth_token()
     sheet = PurchaseSheet(repo, config.sheet_id, config.purchase_sheet_name)
     sheet.get_rows_by_numbers(row_numbers)
+    validate_received_rows(sheet.data, snapshot)
     fill_missing_sku_fnsku(repo, sheet)
     sheet.fetch_missing_fnskus(access_token)
     inspection_url = create_inspection_sheet_if_needed(config, repo, drive_service, sheet.data)

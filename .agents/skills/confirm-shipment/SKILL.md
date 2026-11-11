@@ -1,12 +1,19 @@
 ---
+name: confirm-shipment
 description: /confirm-shipment コマンド - 梱包完了報告を受けて納品プランを確定し、納品番号と輸送箱ラベルを取得する
-alwaysApply: false
 ---
 
 # /confirm-shipment コマンド
 
 Chatwork で検品担当（徐雪蘭さん）から「梱包しました / 納品書をお願いします」と来た案件を、
 SP-API で納品プラン確定まで進めるコマンド。
+
+## 同じ便の梱包完了報告は統合を先に検討する（2026-11-10）
+
+空輸変更を依頼した時期が違うだけで、納品プランを分ける必要があるとは判断しない。
+複数の試作プランの商品が一括で梱包完了と報告された場合は、同じ便の対象商品・数量を照合し、Amazonで同一梱包グループになるかを確認する。
+同一プランでまとめられる場合は統合し、報告された全箱情報で確定する。既存プランが別という理由だけで箱別の商品内訳を問い合わせて止めない。
+内容物申告は既定のMANUAL_PROCESSを使用する。統合後は旧試作プランを取り消し、対象全ロットのプラン別名・納品番号・発送日を揃え、ラベルを送付する。
 
 ## 実行例
 
@@ -67,6 +74,10 @@ cd /Users/wadaatsushi/Documents/automation/procurements/management-helper/python
 - 単一SKU・単一箱でも MANUAL_PROCESS で統一する（2026-08-14 ユーザー決定）。実績上、
   この方式でも手数料は ¥0 だった
 - 実装は `usecases/set_packing_info.py` の `build_packing_body()`。boxes に `items` は入れない
+
+## 発送日は納品確定時に記録する
+
+Chatworkの梱包完了連絡を受けて納品プランを確定する際、Amazonへ設定した出荷日を対象全行の「発送日」に保存する。実際の出港連絡を待つ列ではない。CLIが一括記録し、失敗時は未完了として扱う。梱包依頼日とは区別し、過去の空欄は梱包依頼日から推測せず当時の確定出荷日を確認する。
 
 ## 出荷日と到着予定期間はユーザーに確認しない（2026-09-04 決定）
 
@@ -144,6 +155,13 @@ URL に `#` を使わない（折り返しで切れると別ページが開く�
 `selectedDeliveryWindow` / `selectedTransportationOptionId` を見てどこまで進んだかを確認し、
 **残りの工程だけを実行する**こと。
 
+### Seller Centralで良品数量を編集した場合（2026-10-29 実測）
+
+- ステップ1の対象SKUで「変更または削除」を押すと準備完了から外れる。「FBAのSKUすべて」で再検索し、実数を入力して「梱包準備完了」に戻す。検索種別の既定は商品名なので、SKU・ASIN検索時は種別も切り替える。
+- 数量を編集して「個別の商品の梱包」へ進むと、梱包オプションが `ACCEPTED` になる場合がある。generate後も `ACCEPTED` のみなら再confirmせず、APIで商品数量・梱包グループを照合して `setPackingInformation` 以降の残工程を実行する。
+- CLIの配送ウィンドウ表示と確定後の期間が異なる場合がある。報告する期間は `get_shipment().selectedDeliveryWindow` とSeller Centralの確定後表示を正とする。
+- Chrome拡張接続では `page.waitForEvent('download')` が発火せずタイムアウトしてもDownloadsへPDFが保存されることがある。再印刷の前に納品番号のPDFを探し、ページ数・全箱IDを検証する。
+
 ### `FBA_INB_0364`（Please regenerate the packing options）
 
 古い梱包オプションのままだと `setPackingInformation` が `FBA_INB_0364` で落ちる。
@@ -168,10 +186,12 @@ CLI は `UnfulfillableItemsError` で **SKU を示して停止する**。
   切り替えてから「印刷」する。既定の Plain_Paper のままだと検品担当から再送依頼が来る
   - `print_labels_step` を開いても**追跡情報の画面（`enter_tracking_details_step`）へ飛ばされる**。
     「ステップ3 – 印刷された輸送箱ラベル」の右の「表示」を押すとドロップダウンと「印刷」が出る
-  - 操作は `claude-in-chrome` で行う。**JavaScript で印刷ボタンを押しても PDF は落ちない**（2026-10-15 に確認）。
+  - 操作は Playwright MCP のChrome拡張接続、または `claude-in-chrome` で行う。ログイン・SMS認証は共通規約 `~/.claude/claude.md`（Codexでは `~/.codex/AGENTS.md`、同じ正本）の「Amazon Seller Central のログイン・SMS認証」に従う。**JavaScript のDOMクリックで印刷ボタンを押しても PDF は落ちない**（2026-10-15 に確認）。Playwrightのlocator.click等の実クリックを使う。
     クリックとスクリーンショットが拒否されるときは、拡張のサイト権限で `sellercentral.amazon.co.jp` を許可してもらう
   - PDF は `~/Downloads/{納品番号}-{数字}.pdf` に保存される。ページ数が `ceil(箱数/6)` になっていることを確かめる
-- 完了後は Chatwork へ納品番号・出荷日・輸送箱・ラベル PDF を送付する
+- **完了条件は Chatwork への送付と送付結果の確認まで。** 「Chatworkで来たものの納品書作成」などの自然文の依頼も、このコマンドの実行依頼として扱う。PDF作成だけで終了したり、送付の再確認を求めたりしない（2026-10-23 ユーザー指示）。
+- 検証済みのラベルPDFを、依頼元のChatworkルームへ徐雪蘭さん宛のTo付きで送付する。本文にはプラン別名・納品番号・出荷日・輸送箱・商品数量・A4版6面である旨を含める。
+- 送付前に同じ納品番号の添付付きメッセージがないか確認し、重複送信を避ける。送信APIの成功と返却されたfile_id、またはChatwork画面の添付を確認してから完了報告する。送付失敗時は未完了として理由を報告する。
 
 ## Chatwork 送付フォーマット
 

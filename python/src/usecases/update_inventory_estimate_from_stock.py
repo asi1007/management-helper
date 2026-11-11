@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+from dataclasses import replace
 
 import gspread
 
@@ -77,7 +78,15 @@ def update_inventory_estimate(
     logger.info("在庫数更新完了: written=%d, asins=%d", len(updates), len(asin_groups))
     # FBAにあるのに行へ収まらない在庫は、受け皿の行が消えた合図。放置すると気づけない
     capacity = _merge_capacity(assigned, _sum_receiving_quantity(sheet))
-    shortfalls = collect_shortfalls(asin_to_stock, capacity)
+    product_names = {
+        _cell(row, "ASIN"): _cell(row, "商品名")
+        for row in sheet.all_data
+        if _cell(row, "ASIN") and _cell(row, "商品名")
+    }
+    shortfalls = [
+        replace(shortfall, product_name=product_names.get(shortfall.asin, ""))
+        for shortfall in collect_shortfalls(asin_to_stock, capacity)
+    ]
     if shortfalls:
         logger.warning(
             "FBA在庫が行に収まっていません: %d件 %d個",

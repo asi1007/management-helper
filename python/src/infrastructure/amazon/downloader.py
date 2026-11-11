@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 SP_API_LABELS_URL = "https://sellingpartnerapi-fe.amazon.com/inbound/fba/2024-03-20/items/labels"
 MAX_QUANTITY_PER_MSKU = 10000
 MAX_ITEMS_PER_REQUEST = 100
+# 2026-11-05実測: 合計15000枚は成功、15001枚はGetItemLabels InvalidRequestException。
+MAX_LABELS_PER_REQUEST = 15000
 
 
 class Downloader:
@@ -80,10 +82,19 @@ class Downloader:
 
     def _split_by_quantity_limit(self, sku_nums: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         entries = self._split_by_msku_quantity(sku_nums)
-        return [
-            entries[i : i + MAX_ITEMS_PER_REQUEST]
-            for i in range(0, len(entries), MAX_ITEMS_PER_REQUEST)
-        ]
+        chunks: list[list[dict[str, Any]]] = []
+        current: list[dict[str, Any]] = []
+        quantity = 0
+        for entry in entries:
+            if current and (len(current) >= MAX_ITEMS_PER_REQUEST or quantity + entry["quantity"] > MAX_LABELS_PER_REQUEST):
+                chunks.append(current)
+                current = []
+                quantity = 0
+            current.append(entry)
+            quantity += entry["quantity"]
+        if current:
+            chunks.append(current)
+        return chunks
 
     def _split_by_msku_quantity(self, sku_nums: list[dict[str, Any]]) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []

@@ -63,7 +63,8 @@ class StockShortfallNotifier:
 
 def task_content(shortfalls: list[StockShortfall]) -> str:
     total = sum(s.quantity for s in shortfalls)
-    return f"{TASK_PREFIX} {len(shortfalls)}件 {total:,}個"
+    names = "、".join(s.product_name or "商品名未取得" for s in shortfalls)
+    return f"{TASK_PREFIX} {len(shortfalls)}件 {total:,}個：{names}"
 
 
 def task_description(shortfalls: list[StockShortfall]) -> str:
@@ -74,7 +75,7 @@ def task_description(shortfalls: list[StockShortfall]) -> str:
         "",
     ]
     lines += [
-        f"- {s.product_url} 実FBA {s.fba_quantity:,} / 受け皿 {s.capacity_quantity:,} "
+        f"- [{s.product_name or '商品名未取得'}]({s.product_url}) 実FBA {s.fba_quantity:,} / 受け皿 {s.capacity_quantity:,} "
         f"→ 未割当 {s.quantity:,}"
         for s in shortfalls
     ]

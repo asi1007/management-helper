@@ -1,6 +1,6 @@
 ---
+name: delivery-status
 description: /delivery-status コマンド - 仕入から納品までの滞留を3工程に分けて一覧する
-alwaysApply: false
 ---
 
 # /delivery-status コマンド

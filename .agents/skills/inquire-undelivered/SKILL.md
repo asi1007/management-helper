@@ -1,6 +1,6 @@
 ---
+name: inquire-undelivered
 description: /inquire-undelivered コマンド - Amazon倉庫に未受領のまま滞留している納品を洗い出し、Chatworkで配送状況を問い合わせる
-alwaysApply: false
 ---
 
 # /inquire-undelivered コマンド

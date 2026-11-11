@@ -56,6 +56,10 @@ def confirm_inbound_shipment(
 
     shipment = creator.get_shipment(inbound_plan_id, shipment_id)
     _write_shipment_confirmation_id(sheet, str(shipment.get("shipmentConfirmationId") or ""))
+    sheet.update_cells([
+        (row.row_number, "発送日", ship_date.strftime("%Y/%m/%d"))
+        for row in sheet.data
+    ])
     return {
         "inboundPlanId": inbound_plan_id,
         "shipmentId": shipment_id,

@@ -47,3 +47,16 @@ class TestSplitByQuantityLimit:
         chunks = _downloader()._split_by_quantity_limit(items)
 
         assert [e for chunk in chunks for e in chunk] == items
+
+
+def test_splits_requests_at_total_label_limit() -> None:
+    items = [{"msku": "A", "quantity": 7500}, {"msku": "B", "quantity": 7500}, {"msku": "C", "quantity": 1}]
+    chunks = _downloader()._split_by_quantity_limit(items)
+    assert chunks == [items[:2], items[2:]]
+
+
+def test_preserves_skus_and_quantities_across_total_limit() -> None:
+    items = [{"msku": "A", "quantity": 10000}, {"msku": "B", "quantity": 10000}, {"msku": "C", "quantity": 2500}]
+    chunks = _downloader()._split_by_quantity_limit(items)
+    assert all(sum(item["quantity"] for item in chunk) <= 15000 for chunk in chunks)
+    assert [item for chunk in chunks for item in chunk] == items

@@ -72,3 +72,10 @@ def test_does_not_notify_when_every_unit_is_assigned(mocker) -> None:
     notifier = _run(mocker, [_row(10, "B001", "700", "700")], {"B001": 700})
 
     assert notifier.calls == [[]]
+
+
+def test_notification_gets_name_from_purchase_rows(mocker) -> None:
+    headers = HEADERS + ["商品名"]
+    row = BaseRow(["B001", "在庫あり", "150", "150", "ジュエリー袋5×7"], headers.index, 10)
+    notifier = _run(mocker, [row], {"B001": 300})
+    assert notifier.calls[0][0].product_name == "ジュエリー袋5×7"
