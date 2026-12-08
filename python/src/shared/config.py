@@ -1,6 +1,8 @@
 from __future__ import annotations
 import os
 from dataclasses import dataclass
+from todoist_api import load_todoist_token
+
 from dotenv import load_dotenv
 
 DEFAULT_MARKETPLACE_ID = "A1VC38T7YXB528"
@@ -78,7 +80,7 @@ class AppConfig:
             chatwork_api_token=os.getenv("CHATWORK_API_TOKEN", ""),
             chatwork_room_id=os.getenv("CHATWORK_ROOM_ID", ""),
             chatwork_to_account_id=os.getenv("CHATWORK_TO_ACCOUNT_ID", ""),
-            todoist_api_token=os.getenv("TODOIST_API_TOKEN", ""),
+            todoist_api_token=load_todoist_token(),
             todoist_project=os.getenv("TODOIST_PROJECT", "INBOX"),
         )
 

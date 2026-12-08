@@ -5,12 +5,14 @@ from typing import Any, Protocol
 
 import requests
 
+from todoist_api.transport import TASKS_ENDPOINT, submit_task
+
 from domain.inventory.value_objects.launch_ready_product import LaunchReadyProduct
 
 logger = logging.getLogger(__name__)
 
 # v2 は 2026-04 に廃止され 410 を返す。stock_shortfall_notifier.py にも同じ定数がある。
-TASKS_ENDPOINT = "https://api.todoist.com/api/v1/tasks"
+
 TIMEOUT_SECONDS = 15
 MAX_NAME_LENGTH = 40
 
@@ -76,13 +78,13 @@ class LaunchReadyNotifier:
         if self._project and self._project.upper() != "INBOX":
             payload["project_id"] = self._project
 
-        response = self._session.post(
-            TASKS_ENDPOINT,
+        response = submit_task(
+            self._session.post,
             headers={
                 "Authorization": f"Bearer {self._api_token}",
                 "Content-Type": "application/json",
             },
-            json=payload,
+            payload=payload,
             timeout=TIMEOUT_SECONDS,
         )
         if response.status_code >= 400:

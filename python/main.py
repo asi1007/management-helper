@@ -253,10 +253,11 @@ def new_product_shipments() -> None:
 
 @cli.command()
 @click.option("--stale-days", type=int, default=14, help="この日数を超えたら滞留として印を付ける（既定14日）")
-def delivery_status(stale_days: int) -> None:
+@click.option("--new-products", is_flag=True, help="初回仕入れの新商品に絞る")
+def delivery_status(stale_days: int, new_products: bool) -> None:
     from usecases.delivery_status import show_delivery_status
     config, repo = _get_config_and_repo()
-    show_delivery_status(config, repo, stale_days=stale_days)
+    show_delivery_status(config, repo, stale_days=stale_days, new_products=new_products)
 
 
 @cli.command()

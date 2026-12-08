@@ -112,3 +112,29 @@ class TestBuildReports:
         rows = [_Row(1, 購入日="03-21"), _Row(2, 購入日="09-07")]
         report: StageReport = build_reports(rows, today=TODAY, stale_days=14)[0]
         assert report.stale_count == 1
+
+    def test_新商品は初回仕入れの未受領行を集計して商品を特定できる(self) -> None:
+        rows = [
+            _Row(1, 仕入回数=1, ASIN="B0TEST00002"),
+            _Row(2, 仕入回数=2),
+            _Row(3),
+            _Row(4, 仕入回数=1, 到着日="08/05", 発送日="09/01", 在庫数=100),
+        ]
+        reports = build_reports(rows, today=TODAY, new_products=True)
+        assert len(reports) == 1
+        assert [(entry.row_number, entry.asin) for entry in reports[0].entries] == [
+            (1, "B0TEST00002")
+        ]
+
+
+def test_新商品一覧に到着日と梱包依頼日と発送日を表示する(capsys) -> None:
+    from usecases.delivery_status import _print_reports
+
+    rows = [
+        _Row(1, 仕入回数=1, 到着日="08/05", 梱包依頼日="08/06", 発送日="09/01"),
+        _Row(2, 仕入回数=1, 到着日="08/07", 梱包依頼日="08/08"),
+    ]
+    _print_reports(build_reports(rows, today=TODAY, new_products=True), 14, link_products=True)
+    output = capsys.readouterr().out
+    assert "到着日 08/05 / 梱包依頼日 08/06 / 発送日 09/01" in output
+    assert "到着日 08/07 / 梱包依頼日 08/08 / 発送日 未記録" in output

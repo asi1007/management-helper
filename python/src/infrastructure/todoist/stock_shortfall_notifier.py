@@ -5,13 +5,15 @@ from typing import Any, Protocol
 
 import requests
 
+from todoist_api.transport import TASKS_ENDPOINT, submit_task
+
 from domain.inventory.value_objects.stock_shortfall import StockShortfall
 
 logger = logging.getLogger(__name__)
 
 # v2 は 2026-04 に廃止され 410 を返す。他リポジトリにも同じクライアントがあるので、
 # ここを変えるときは tests/infrastructure/test_stock_shortfall_notifier.py も見ること。
-TASKS_ENDPOINT = "https://api.todoist.com/api/v1/tasks"
+
 TASK_PREFIX = "FBA在庫が仕入管理の行に収まっていない"
 TIMEOUT_SECONDS = 15
 
@@ -45,13 +47,13 @@ class StockShortfallNotifier:
         }
         if self._project and self._project.upper() != "INBOX":
             payload["project_id"] = self._project
-        response = self._session.post(
-            TASKS_ENDPOINT,
+        response = submit_task(
+            self._session.post,
             headers={
                 "Authorization": f"Bearer {self._api_token}",
                 "Content-Type": "application/json",
             },
-            json=payload,
+            payload=payload,
             timeout=TIMEOUT_SECONDS,
         )
         if response.status_code >= 400:

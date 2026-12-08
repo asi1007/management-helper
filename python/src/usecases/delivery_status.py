@@ -11,6 +11,7 @@ from domain.shipment.delivery_stage import DeliveryStage, classify_stage
 from infrastructure.spreadsheet.base_sheets_repository import BaseSheetsRepository
 from infrastructure.spreadsheet.purchase_sheet import PurchaseSheet
 from shared.config import AppConfig
+from usecases.new_product_shipment import select_new_product_rows
 
 DEFAULT_STALE_DAYS = 14
 DATE_PATTERN = re.compile(r"(\d{1,2})[-/](\d{1,2})")
@@ -36,6 +37,10 @@ class StageEntry:
     since: str
     elapsed: int | None
     shipment_id: str
+    asin: str = ""
+    arrived_on: str = ""
+    packing_requested_on: str = ""
+    shipped_on: str = ""
 
 
 @dataclass
@@ -87,21 +92,26 @@ def _to_int(value: Any) -> int:
 
 
 def build_reports(
-    rows: list[Any], *, today: date, stale_days: int = DEFAULT_STALE_DAYS
+    rows: list[Any], *, today: date, stale_days: int = DEFAULT_STALE_DAYS,
+    new_products: bool = False,
 ) -> list[StageReport]:
     buckets: dict[DeliveryStage, StageReport] = {}
-    for row in rows:
+    for row in select_new_product_rows(rows) if new_products else rows:
         stage = classify_stage(row)
         if stage is None or stage is DeliveryStage.DONE:
             continue
         since = str(row.get(ELAPSED_FROM[stage]) or "").strip()
         entry = StageEntry(
             row_number=row.row_number,
+            asin=str(row.get("ASIN") or "").strip(),
             group=group_key_for(row, stage),
             product_name=str(row.get("商品名") or "").strip(),
             quantity=_to_int(row.get("購入数")),
             since=since,
             elapsed=elapsed_days(since, today),
+            arrived_on=str(row.get("到着日") or "").strip(),
+            packing_requested_on=str(row.get("梱包依頼日") or "").strip(),
+            shipped_on=str(row.get("発送日") or "").strip(),
             shipment_id=str(row.get("納品プラン") or "").strip(),
         )
         buckets.setdefault(stage, StageReport(stage=stage, stale_days=stale_days)).entries.append(entry)
@@ -117,14 +127,19 @@ def show_delivery_status(
     *,
     stale_days: int = DEFAULT_STALE_DAYS,
     today: date | None = None,
+    new_products: bool = False,
 ) -> list[StageReport]:
     sheet = PurchaseSheet(repo, config.sheet_id, config.purchase_sheet_name)
-    reports = build_reports(sheet.all_data, today=today or date.today(), stale_days=stale_days)
-    _print_reports(reports, stale_days)
+    reports = build_reports(
+        sheet.all_data, today=today or date.today(), stale_days=stale_days, new_products=new_products,
+    )
+    _print_reports(reports, stale_days, link_products=new_products)
     return reports
 
 
-def _print_reports(reports: list[StageReport], stale_days: int) -> None:
+def _print_reports(
+    reports: list[StageReport], stale_days: int, *, link_products: bool = False,
+) -> None:
     if not reports:
         click.echo("対応中の納品はありません")
         return
@@ -137,9 +152,18 @@ def _print_reports(reports: list[StageReport], stale_days: int) -> None:
             for entry in entries:
                 elapsed = f"{entry.elapsed:>3d}日" if entry.elapsed is not None else " -- "
                 mark = "  ⚠️" if entry.elapsed is not None and entry.elapsed > stale_days else ""
+                product = entry.product_name[:30]
+                dates = ""
+                if link_products:
+                    product = f"[{entry.product_name}](https://www.amazon.co.jp/dp/{entry.asin})"
+                    dates = (
+                        f" | 到着日 {entry.arrived_on or '未記録'}"
+                        f" / 梱包依頼日 {entry.packing_requested_on or '未記録'}"
+                        f" / 発送日 {entry.shipped_on or '未記録'}"
+                    )
                 click.echo(
                     f"    {elapsed} 行{entry.row_number} {entry.since or '日付なし'} "
-                    f"| {entry.product_name[:30]} {entry.quantity}個{mark}"
+                    f"| {product} {entry.quantity}個{dates}{mark}"
                 )
 
 

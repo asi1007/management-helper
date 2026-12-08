@@ -1,6 +1,6 @@
 ---
 name: delivery-status
-description: /delivery-status コマンド - 仕入から納品までの滞留を3工程に分けて一覧する
+description: 仕入から納品までの滞留を一覧する。「新商品状況一覧」「今郵送中の新商品」「輸送中の新商品」では初回仕入れの進捗を確認する。
 ---
 
 # /delivery-status コマンド
@@ -15,6 +15,27 @@ cd /Users/wadaatsushi/Documents/automation/procurements/management-helper/python
 | オプション | 既定 | 説明 |
 |---|---|---|
 | `--stale-days` | 14 | この日数を超えた行に `⚠️` を付け、見出しに件数を出す |
+
+## 新商品状況一覧
+
+「新商品状況一覧」や「今郵送中の新商品」では次を実行する。
+
+```bash
+cd /Users/wadaatsushi/Documents/automation/procurements/management-helper/python && \
+  python3 main.py delivery-status --new-products
+```
+
+対象は仕入管理の仕入回数が1の行。商品名のAmazonリンク、数量、到着日、梱包依頼日（納品指示日）、発送日を表示する。イーウー到着待ちには発注日も表示する。日付の空欄は「未記録」と記載し、注文番号や納品プラン別名が取得できた場合は併記する。CLIの「発送指示待ち」は、一覧では「イーウー到着済み・発送日未記録」と記載する（梱包依頼済みも含む）。全体の一覧では工程ごとの件数を示し、空の工程は0件とする。輸送中だけを聞かれた場合はAmazon倉庫到着待ちの件数を最初に答える。イーウー到着待ちは仕入先からの発送確認を意味しないため、到着待ちとして記載する。確認日と仕入管理シートに基づくことを明記する。
+
+### 発売準備
+
+一覧の商品ASINをまとめて、既存のLinear発売台帳から読み取る。
+
+```bash
+python3 /Users/wadaatsushi/Documents/automation/management/read_launch_progress.py ASIN ...
+```
+
+物流の表に「発売準備」列を追加し、Linearの完了数 / 実際の工程数と、工程順で最初の未完了作業を表示する。Doneを完了と数え、Canceledは完了数・対象工程数から除く。個別商品の状況確認では完了・未完了の工程も示す。自社ASINで一致しないときは「Linear台帳にASIN一致なし」、取得失敗は「Linear取得不可」と記載する。仕入管理とLinearの工程状態に差があれば両方を示す。
 
 ## 3つの工程
 
